@@ -12,14 +12,22 @@ const SERIES_VAR = {
 const BASELINE_KEYS = ["priorDay", "sameWeekdayPriorWeek", "trailing28"]
 
 function Delta({ label, comparison }) {
-  const { pct, flagged } = comparison
-  // A null pct is "no data" — not 0%, and not a drop.
+  const { pct, flagged, baselinePresent } = comparison
+  // A null pct is never 0% and never a drop. It is "no data" when the baseline
+  // day has none, and "from 0" when the baseline was a measured zero — those
+  // are different facts and the card has to say which.
   const direction = pct === null || pct === undefined ? "" : pct >= 0 ? "up" : "down"
+  const title =
+    pct === null || pct === undefined
+      ? baselinePresent
+        ? "The baseline day measured 0, so there is no percentage to compute from it."
+        : "GA4 returned no rows for the baseline day, so no delta is computed."
+      : undefined
   return (
     <div className="delta">
       <span className="delta-label">{label}</span>
-      <span className={`delta-value ${flagged ? direction : ""}`}>
-        {formatPct(pct)}
+      <span className={`delta-value ${flagged ? direction : ""}`} title={title}>
+        {formatPct(comparison)}
         {/* Glyph plus word: the flag never rests on colour. */}
         {flagged && <span className="flag">{pct >= 0 ? "▲ moved" : "▼ moved"}</span>}
       </span>
@@ -29,6 +37,10 @@ function Delta({ label, comparison }) {
 
 export function OverviewCard({ row, onSelect }) {
   const failed = row.lastSync?.status === "failed"
+  // A pull that never finished is its own state: not a failure, but not a
+  // success either, so the card must not present stored figures as the result
+  // of a completed pull.
+  const running = row.lastSync?.status === "running"
   return (
     <article className="card">
       <div className="card-head">
@@ -56,8 +68,15 @@ export function OverviewCard({ row, onSelect }) {
         </div>
       )}
 
+      {running && (
+        <p className="muted" style={{ margin: "0 0 10px" }}>
+          ⟳ The last pull for this property has not finished
+          {row.hasData ? " — the figures below may be incomplete." : "."}
+        </p>
+      )}
+
       {!row.hasData ? (
-        !failed && (
+        !failed && !running && (
           <p className="nodata">
             No data for {row.date}. GA4 returned no rows for this property on this date, so no
             deltas are computed.

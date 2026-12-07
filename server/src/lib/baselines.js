@@ -59,10 +59,18 @@ export function trailingAverage(docs) {
   return avg
 }
 
+// `pct: null` has two causes that mean opposite things, so the comparison says
+// which one it is. `baselinePresent: false` is "that day has no data" — the
+// no-data rule. `baselinePresent: true` with `pct: null` is a baseline that
+// was a real, measured zero: a division that cannot be done, not a day that
+// was never measured. Without the flag the UI reads a recovery from 0 to 50
+// sessions as "no data" and never flags it — the same misreading this app
+// exists to prevent, pointed the other way.
 function comparison(current, baselineValue) {
   const pct = pctChange(current, baselineValue)
   return {
     baseline: baselineValue,
+    baselinePresent: baselineValue !== null && baselineValue !== undefined,
     pct,
     flagged: isFlagged(pct),
   }

@@ -5,8 +5,12 @@
 # not published: use `docker compose exec mongo mongosh ga_monitoring` to poke
 # at it. The api is not published either — the dashboard reaches it through
 # nginx inside the network.
-
-name: ga-monitoring
+#
+# No top-level `name:`: it only arrived in Compose v2.3.3 and this machine runs
+# v2.1.1, which rejects the whole file with "Additional property name is not
+# allowed" before building anything. The directory is already `ga-monitoring`,
+# so the project name and the `ga-monitoring_mongo-data` volume are unchanged
+# without it.
 
 services:
   mongo:
@@ -50,7 +54,7 @@ services:
       GA_SERVICE_ACCOUNT_JSON_PATH: /run/secrets/ga-service-account.json
       BACKFILL_DAYS: ${BACKFILL_DAYS:-90}
       REFETCH_DAYS: ${REFETCH_DAYS:-3}
-      COLLECTOR_CRON: ${COLLECTOR_CRON:-0 9 * * *}
+      COLLECTOR_CRON: "${COLLECTOR_CRON:-0 9 * * *}"
       COLLECTOR_TIMEZONE: ${COLLECTOR_TIMEZONE:-Asia/Yerevan}
       RUN_ON_BOOT: ${RUN_ON_BOOT:-true}
     volumes:

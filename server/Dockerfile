@@ -4,11 +4,14 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+# npm ci, not npm install: the lockfile is committed, so the image should be
+# built from it exactly rather than re-resolved at build time.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
+# Tests are not shipped: they run with `cd server && npm test` on a checkout,
+# and the image is the production artifact.
 COPY src ./src
-COPY test ./test
 
 ENV NODE_ENV=production
 

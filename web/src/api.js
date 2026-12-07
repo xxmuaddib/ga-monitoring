@@ -53,10 +53,16 @@ export function formatNumber(value) {
   return Number.isInteger(value) ? value.toLocaleString() : value.toFixed(1)
 }
 
-// A null pct means the delta could not be computed — the baseline day had no
-// data, or it was zero. It is never rendered as 0% or as a drop.
-export function formatPct(pct) {
-  if (pct === null || pct === undefined) return "no data"
+// A null pct means the delta could not be computed, and the two reasons read
+// differently: a baseline day with no data is "no data", while a baseline that
+// was a measured zero is "from 0" — there is no percentage from zero, but the
+// day was measured and saying "no data" about it would be false. Either way it
+// is never rendered as 0% or as a drop.
+export function formatPct(comparison) {
+  const { pct, baselinePresent } = comparison ?? {}
+  if (pct === null || pct === undefined) {
+    return baselinePresent ? "from 0" : "no data"
+  }
   const sign = pct >= 0 ? "+" : "−"
   return `${sign}${(Math.abs(pct) * 100).toFixed(1)}%`
 }
