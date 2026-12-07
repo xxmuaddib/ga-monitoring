@@ -1,0 +1,451 @@
+/* Light and dark are both selected, not an automatic flip: the dark series
+   steps are the same hues restepped for the dark surface. Both three-slot sets
+   were run through the palette validator (light: worst adjacent CVD ΔE 9.2,
+   normal-vision 27.6; dark: 9.4 / 26.5). Light-mode aqua sits at 2.74:1 against
+   the surface, below 3:1, so the relief rule applies — every series carries a
+   direct label at the end of its line plus a legend, and the detail tables
+   repeat the same numbers in text. */
+
+:root {
+  color-scheme: light dark;
+
+  --surface-1: #fcfcfb;
+  --plane: #f9f9f7;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --gridline: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.1);
+
+  --series-sessions: #2a78d6;
+  --series-totalUsers: #eb6834;
+  --series-newUsers: #1baf7a;
+
+  /* Status roles are reserved and never reused for a series. Each ships with
+     a glyph and a label, so meaning never rests on hue. */
+  --status-good: #0ca30c;
+  --status-critical: #d03b3b;
+  --delta-up: #006300;
+
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --surface-1: #1a1a19;
+    --plane: #0d0d0d;
+    --text-primary: #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --gridline: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.1);
+
+    --series-sessions: #3987e5;
+    --series-totalUsers: #d95926;
+    --series-newUsers: #199e70;
+
+    --status-critical: #e66767;
+    --delta-up: #0ca30c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.app {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+/* --- header and the one row of filters above the charts --- */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.masthead h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.masthead p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+label.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+input[type="date"],
+select,
+button {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--axis);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: progress;
+  color: var(--text-muted);
+}
+
+button.primary {
+  border-color: var(--series-sessions);
+  color: var(--series-sessions);
+}
+
+/* --- cards --- */
+
+section.panel {
+  margin-top: 28px;
+}
+
+section.panel > h2 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 16px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.card-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.card-head a {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--axis);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* --- metric rows: the value, then one delta per baseline --- */
+
+.metric {
+  padding: 10px 0;
+  border-top: 1px solid var(--gridline);
+}
+
+.metric:first-of-type {
+  border-top: 0;
+}
+
+.metric-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.metric-name {
+  color: var(--text-secondary);
+}
+
+.metric-value {
+  margin-left: auto;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.deltas {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* The three deltas are a row of equal columns, so the values line up even
+   when a label wraps to two lines. Without the flex column + auto-margin the
+   longest label shoves its own value down out of line with its neighbours. */
+.delta {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.delta-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.25;
+  margin-bottom: auto;
+}
+
+.delta-value {
+  margin-top: 4px;
+}
+
+.delta-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.delta-value.up {
+  color: var(--delta-up);
+}
+
+.delta-value.down {
+  color: var(--status-critical);
+}
+
+/* The flag is a glyph plus a word, never colour alone. */
+.flag {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.nodata {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* --- chart --- */
+
+.chart-wrap {
+  position: relative;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+svg.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid line {
+  stroke: var(--gridline);
+  stroke-width: 1;
+}
+
+.chart-axis line {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
+.chart-tick {
+  fill: var(--text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-end-label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.crosshair {
+  stroke: var(--axis);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.tooltip-date {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tooltip-row b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- tables --- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid var(--gridline);
+  font-weight: 400;
+}
+
+th {
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+td.path {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.three-up {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+/* --- sync status --- */
+
+.sync-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--gridline);
+}
+
+.sync-row:first-of-type {
+  border-top: 0;
+}
+
+.status-good {
+  color: var(--status-good);
+}
+
+.status-bad {
+  color: var(--status-critical);
+}
+
+.error-text {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--plane);
+  border: 1px solid var(--status-critical);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.banner {
+  border: 1px solid var(--status-critical);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.toggle-table {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: underline;
+}
