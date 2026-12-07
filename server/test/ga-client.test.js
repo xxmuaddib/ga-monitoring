@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { fetchPropertyRange } from "../src/ga/client.js"
+import { config, DEFAULT_CREDENTIAL_KEY } from "../src/config.js"
+import { fetchPropertyRange, getClient, resolveCredential } from "../src/ga/client.js"
 
 const property = { key: "skyam", label: "sky.am", ga4PropertyId: "464482359" }
 
@@ -42,4 +43,62 @@ test("a complete response passes through, and a missing rowCount is not a trunca
   )
   assert.equal(result.core.rows.length, 1)
   assert.equal(result.sources.rows.length, 0)
+})
+
+test("each credential key resolves to its own key file and its own .env variable", () => {
+  const primary = resolveCredential("primary")
+  const secondary = resolveCredential("secondary")
+
+  assert.equal(primary.path, "/run/secrets/ga-service-account.json")
+  assert.equal(primary.hostPathVar, "GA_SERVICE_ACCOUNT_HOST_PATH")
+  assert.equal(secondary.path, "/run/secrets/ga-service-account-secondary.json")
+  assert.equal(secondary.hostPathVar, "GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH")
+  // Two accounts means two distinct files; sharing one would make the second
+  // account's properties fail with the first account's permissions.
+  assert.notEqual(primary.path, secondary.path)
+})
+
+test("a property with no credentialKey is on the primary credential", () => {
+  // No migration: rows seeded before credentialKey existed carry neither the
+  // field nor a value, and seedProperties() is $setOnInsert-only so it could
+  // not backfill them. The default has to hold in code.
+  assert.equal(DEFAULT_CREDENTIAL_KEY, "primary")
+  assert.equal(resolveCredential(undefined).key, "primary")
+  assert.equal(resolveCredential(undefined).path, config.credentials.primary.path)
+  assert.equal(resolveCredential(null).key, "primary")
+})
+
+test("an unknown credentialKey names the key and the known ones, and reaches no GA call", async () => {
+  const rogue = { key: "rogue", label: "rogue.example", ga4PropertyId: "1", credentialKey: "tertiary" }
+
+  // Through getClient directly...
+  await assert.rejects(
+    () => getClient("tertiary"),
+    err => {
+      assert.match(err.message, /Unknown credentialKey "tertiary"/)
+      assert.match(err.message, /primary, secondary/, "the known keys must be listed")
+      return true
+    },
+  )
+
+  // ...and through the path a sync actually takes, with no stub client to fall
+  // back on. syncProperty turns this into that property's stored failure, so
+  // one mistyped row never takes the other properties' pulls down with it.
+  await assert.rejects(() => fetchPropertyRange(rogue, "2026-12-06", "2026-12-06"), /Unknown credentialKey/)
+})
+
+test("a property with no GA4 property id fails loudly rather than storing no-data days", async () => {
+  // helioratech.net is seeded without an id until GA4 issues one. An empty
+  // response for a property we never asked about would otherwise be written
+  // as 90 no-data days — indistinguishable from a dead site.
+  const noId = { key: "helioratech", label: "helioratech.net", ga4PropertyId: null, credentialKey: "secondary" }
+  await assert.rejects(
+    // The stub would answer happily; the guard has to fire before any request.
+    () => fetchPropertyRange(noId, "2026-12-01", "2026-12-06", stubClient([complete])),
+    err => {
+      assert.match(err.message, /property id is not configured for helioratech\.net/)
+      assert.match(err.message, /properties collection/, "it must say where to put the id")
+      return true
+    },
+  )
 })

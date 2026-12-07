@@ -31,9 +31,9 @@ docker compose exec mongo mongosh ga_monitoring
 cd server && npm test
 ```
 
-`.env` must exist before any of those, `docker compose ps` included — the key
-mount is `${GA_SERVICE_ACCOUNT_HOST_PATH:?...}` on purpose, because a silently
-empty mount looks like a GA auth bug. Two compose details are load-bearing and
+`.env` must exist before any of those, `docker compose ps` included — both key
+mounts use the `${...:?...}` form on purpose, because a silently empty mount
+looks like a GA auth bug. Two compose details are load-bearing and
 should not be "cleaned up": there is **no top-level `name:`** (it needs Compose
 v2.3.3+ and this machine has v2.1.1, which rejects the whole file — the project
 name comes from `COMPOSE_PROJECT_NAME` in `.env` instead, which is what keeps
@@ -42,19 +42,45 @@ something else), and `COLLECTOR_CRON` is **quoted** in `.env` (Compose's parser
 cannot read an unquoted value containing `*`). Tests do not ship in the image
 (`server/Dockerfile` copies `src` only), so they run on the checkout.
 
-## The credential — never commit it
+## The credentials — two accounts, never committed
 
-One GA4 service-account JSON with Viewer on every monitored property:
+The monitored properties do not all live under one Google account, so a
+service-account key is **not** a global: a `properties` row names the
+credential it needs in `credentialKey`, exactly the way it names its
+`ga4PropertyId`. Two keys today (SKY-1245):
 
-```
-~/.config/sky-analytics/ga-service-account.json
-```
+| `credentialKey` | `.env` host path | in-container path |
+|---|---|---|
+| `primary` | `GA_SERVICE_ACCOUNT_HOST_PATH` → `~/.config/sky-analytics/ga-service-account.json` | `/run/secrets/ga-service-account.json` |
+| `secondary` | `GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH` → `~/.config/sky-analytics/ga-service-account-heliora.json` | `/run/secrets/ga-service-account-secondary.json` |
 
-Point `GA_SERVICE_ACCOUNT_HOST_PATH` at it in `.env`; compose bind-mounts it
-**read-only** at `/run/secrets/ga-service-account.json` in `api` and
-`collector`. `api` needs it because `POST /api/sync` reaches GA4.
+Compose bind-mounts **both read-only** into `api` and `collector` — `api`
+needs them because `POST /api/sync` reaches GA4. The in-container names stay
+generic; which Google account a key belongs to is a fact about the host path,
+so it lives in `.env` and not in compose.
 
-**Never commit the key, never inline it in code or compose, never paste it into
+Three things follow, and all three are deliberate:
+
+- A row with **no** `credentialKey` is on `primary`
+  (`server/src/config.js:40`), so an existing install needs no migration —
+  and could not have one, since `seedProperties()` is `$setOnInsert`-only.
+- A third account is an entry in `CREDENTIALS` (`server/src/config.js:23`)
+  plus a mount. `getClient(credentialKey)` memoises **one client per key**
+  (`server/src/ga/client.js:40`); a failure is deliberately not memoised, so
+  dropping a missing key file in and re-syncing works without a restart.
+- Both mounts use the required `:?` form for the same reason the first one
+  always did: a silently empty mount looks like a GA auth bug. So `.env` must
+  carry `GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH` pointing at a file that
+  exists before **any** compose command, `ps` included. An empty placeholder
+  satisfies compose and the resulting auth failure then lands in `syncRuns`,
+  where it is visible — which is the right place for it.
+
+An unknown `credentialKey` and a row with no `ga4PropertyId` are both stored
+per-property failures naming the property (`server/src/ga/client.js:26,116`),
+never a crash that takes the other properties' pulls down with it, and never a
+successful run of zeroes.
+
+**Never commit a key, never inline one in code or compose, never paste one into
 a task comment or a PR.** `.gitignore` already blocks `*-service-account.json`
 and `.env`; `.env.example` is the committed one. If a key is ever exposed,
 rotating it in the Google Cloud console is the fix — editing history is not.
@@ -91,7 +117,7 @@ So:
   re-running the backfill window legitimately returns no rows for the oldest
   ~30 days; a plain `$set` would erase the history this app exists to keep.
 - A GA4 response at the row budget is a **failure**, not a short answer
-  (`server/src/ga/client.js:44`). The breakdowns order by date ascending, so a
+  (`server/src/ga/client.js:74`). The breakdowns order by date ascending, so a
   truncated response loses its most recent dates, which would then store
   `hasData: true` with empty breakdowns — a silent lie in the wrong direction.
   "Absent means no data" is only true while the response is complete.
@@ -110,15 +136,20 @@ that line's behaviour back in.
 A monitored site is a document in `properties`:
 
 ```js
-{ key, label, ga4PropertyId, siteUrl, consentGated, enabled, notes }
+{ key, label, ga4PropertyId, siteUrl, consentGated, credentialKey, enabled, notes }
 ```
 
-Adding Moruq or Denova is **a row plus Viewer on the GA4 property** — no
-collector change, no API change, no dashboard change. Nothing downstream of
+Adding Moruq or Denova is **a row plus Viewer on the GA4 property for the
+account its `credentialKey` names** — no collector change, no API change, no
+dashboard change. helioratech.net and vizzitmd.com went in exactly that way
+(SKY-1245): two seed rows on `credentialKey: "secondary"`, and `web/` renders
+four cards instead of two without a line changing. Nothing downstream of
 `server/src/seed.js` mentions a site by name, and nothing should start to.
 
 `seedProperties()` uses `$setOnInsert`, so a re-run never undoes a row someone
 edited by hand (a disabled property, a corrected property id).
+
+A row with no `credentialKey` is on `primary` — see the credentials section.
 
 `consentGated: true` on sky.am is why its card carries a label: since the
 SKY-796 cookie banner, GTM only loads after the visitor accepts, so its

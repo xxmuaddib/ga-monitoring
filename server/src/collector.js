@@ -14,8 +14,11 @@ await connect()
 // Belt and braces: the api seeds too, but the collector must not sit idle
 // just because it won the startup race.
 await seedProperties()
+const keyPaths = Object.entries(config.credentials)
+  .map(([key, { path }]) => `${key}=${path}`)
+  .join(" ")
 console.log(
-  `[collector] key=${config.keyFilename} cron="${config.collectorCron}" tz=${config.collectorTimezone}`,
+  `[collector] keys: ${keyPaths} cron="${config.collectorCron}" tz=${config.collectorTimezone}`,
 )
 
 function report(prefix, results) {
