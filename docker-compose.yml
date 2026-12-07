@@ -37,10 +37,12 @@ services:
       BACKFILL_DAYS: ${BACKFILL_DAYS:-90}
       REFETCH_DAYS: ${REFETCH_DAYS:-3}
       GA_SERVICE_ACCOUNT_JSON_PATH: /run/secrets/ga-service-account.json
-    # POST /api/sync has to reach GA4, so the api needs the key too. Read-only,
+      GA_SERVICE_ACCOUNT_SECONDARY_JSON_PATH: /run/secrets/ga-service-account-secondary.json
+    # POST /api/sync has to reach GA4, so the api needs the keys too. Read-only,
     # same as the collector's.
     volumes:
       - ${GA_SERVICE_ACCOUNT_HOST_PATH:?set GA_SERVICE_ACCOUNT_HOST_PATH in .env}:/run/secrets/ga-service-account.json:ro
+      - ${GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH:?set GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH in .env}:/run/secrets/ga-service-account-secondary.json:ro
     depends_on:
       mongo:
         condition: service_healthy
@@ -53,15 +55,22 @@ services:
       MONGO_URL: mongodb://mongo:27017
       MONGO_DB: ${MONGO_DB:-ga_monitoring}
       GA_SERVICE_ACCOUNT_JSON_PATH: /run/secrets/ga-service-account.json
+      GA_SERVICE_ACCOUNT_SECONDARY_JSON_PATH: /run/secrets/ga-service-account-secondary.json
       BACKFILL_DAYS: ${BACKFILL_DAYS:-90}
       REFETCH_DAYS: ${REFETCH_DAYS:-3}
       COLLECTOR_CRON: "${COLLECTOR_CRON:-0 9 * * *}"
       COLLECTOR_TIMEZONE: ${COLLECTOR_TIMEZONE:-Asia/Yerevan}
       RUN_ON_BOOT: ${RUN_ON_BOOT:-true}
     volumes:
-      # The service-account key, mounted read-only from the host. It is never
-      # baked into the image and never committed.
+      # The service-account keys, mounted read-only from the host. Neither is
+      # ever baked into the image and neither is ever committed.
+      #
+      # Both mounts use the required `:?` form for the same reason: a silently
+      # empty mount reads as a GA auth bug. The in-container names stay generic
+      # (`primary` / `secondary`) — which Google account a key belongs to is a
+      # fact about the host path, so it lives in `.env`, not here.
       - ${GA_SERVICE_ACCOUNT_HOST_PATH:?set GA_SERVICE_ACCOUNT_HOST_PATH in .env}:/run/secrets/ga-service-account.json:ro
+      - ${GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH:?set GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH in .env}:/run/secrets/ga-service-account-secondary.json:ro
     depends_on:
       mongo:
         condition: service_healthy

@@ -1,8 +1,8 @@
 # GA Monitoring
 
-A dashboard for the daily GA4 numbers for sky.am and sky-dental.am: sessions,
-total users and new users per day per project, each compared against three
-baselines, with top landing pages, sources and events per day.
+A dashboard for the daily GA4 numbers of every monitored site: sessions, total
+users and new users per day per project, each compared against three baselines,
+with top landing pages, sources and events per day.
 
 Adding a site is a row in Mongo, not a code change.
 
@@ -10,14 +10,17 @@ Adding a site is a row in Mongo, not a code change.
 
 ```sh
 cp .env.example .env
-# point GA_SERVICE_ACCOUNT_HOST_PATH at your GA4 service-account JSON
+# point GA_SERVICE_ACCOUNT_HOST_PATH and GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH
+# at your two GA4 service-account JSONs
 docker compose up -d --build
 open http://localhost:8099
 ```
 
 `.env` must exist before *any* compose command, including `docker compose ps`:
-the key mount uses `${GA_SERVICE_ACCOUNT_HOST_PATH:?...}` so a missing path
-fails loudly rather than mounting nothing and looking like a GA auth bug.
+**both** key mounts use the `${...:?...}` form, so a missing path fails loudly
+rather than mounting nothing and looking like a GA auth bug. If a key file does
+not exist yet, an empty placeholder satisfies compose and the auth failure then
+shows up in the Sync status panel, where it belongs.
 
 Two details in the compose setup that are deliberate and should not be tidied
 away:
@@ -28,10 +31,19 @@ away:
 - **`COLLECTOR_CRON` is quoted in `.env`.** Compose's `.env` parser cannot read
   an unquoted value containing `*`.
 
-The service-account key is mounted read-only into **both** `collector` and
-`api` — `POST /api/sync` reaches GA4 itself, so without it that endpoint fails
-on every call. Same path, same read-only flag, and `api` is not published to
-the host.
+## Two service accounts
+
+The monitored properties are split across two Google accounts, so the key is
+not a global: each `properties` row names the one it needs in `credentialKey`
+(`primary` or `secondary`; a row without the field is on `primary`). Both keys
+are mounted read-only into **both** `collector` and `api` — `POST /api/sync`
+reaches GA4 itself, so without them that endpoint fails on every call. `api`
+is not published to the host.
+
+A property whose key file is missing, whose `credentialKey` is unknown, or
+which has no `ga4PropertyId` yet is a **stored, visible failure** naming the
+property — never a successful run, and never a day of zeroes. The full rule is
+in [`CLAUDE.md`](./CLAUDE.md).
 
 The collector backfills the trailing 90 days per property on first boot, then
 pulls daily at 09:00 Asia/Yerevan. Watch it with:
