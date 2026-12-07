@@ -16,15 +16,26 @@ export function SyncStatus({ syncRuns }) {
   return (
     <div className="card">
       {byProperty.map(entry => {
-        const failed = entry.lastRun?.status === "failed"
+        const status = entry.lastRun?.status ?? null
+        const failed = status === "failed"
+        // All three states, not just failed-or-not. A run left at `running` by
+        // a restart mid-pull stays the newest run forever, and the first boot
+        // — a 90-day backfill — is exactly when that happens. Calling it a
+        // success would assert a pull landed that never finished.
+        const running = status === "running"
+        const label = !entry.lastRun
+          ? "— never pulled"
+          : failed
+            ? "✕ last pull failed"
+            : running
+              ? "⟳ last pull still running (or interrupted)"
+              : "✓ last pull succeeded"
         return (
           <div key={entry.propertyKey} style={{ paddingBottom: 6 }}>
             <div className="sync-row">
               <strong>{entry.label}</strong>
               {/* Glyph plus word, so state never rests on colour. */}
-              <span className={failed ? "status-bad" : "status-good"}>
-                {entry.lastRun ? (failed ? "✕ last pull failed" : "✓ last pull succeeded") : "— never pulled"}
-              </span>
+              <span className={failed ? "status-bad" : running ? "muted" : "status-good"}>{label}</span>
               <span className="muted" style={{ marginLeft: "auto", fontSize: 12 }}>
                 last success {when(entry.lastSuccess?.finishedAt)}
                 {entry.lastSuccess &&

@@ -141,3 +141,49 @@ test("the consent-gated flag reaches the row so the card can be labelled", () =>
   })
   assert.equal(plain.consentGated, false)
 })
+
+test("a baseline that was a real zero is distinguishable from an absent one", () => {
+  // The no-data rule, pointed the other way. A prior day that measured 0 and a
+  // prior day GA4 returned nothing for both give pct: null, and rendering both
+  // as "no data" would lie about the first — a site recovering 0 → 50 sessions
+  // would read as "no data" and never be flagged.
+  const recovering = buildOverviewRow({
+    property,
+    date: "2026-12-06",
+    today: day("2026-12-06", 50),
+    priorDay: day("2026-12-05", 0),
+    trailingDocs: [day("2026-11-20", 40)],
+  })
+  const absent = buildOverviewRow({
+    property,
+    date: "2026-12-06",
+    today: day("2026-12-06", 50),
+    priorDay: noData("2026-12-05"),
+    trailingDocs: [day("2026-11-20", 40)],
+  })
+
+  const fromZero = recovering.metrics.sessions.priorDay
+  const fromNothing = absent.metrics.sessions.priorDay
+  assert.equal(fromZero.pct, null, "there is no percentage from a zero baseline")
+  assert.equal(fromNothing.pct, null)
+  assert.equal(fromZero.baselinePresent, true, "0 sessions is a measurement")
+  assert.equal(fromNothing.baselinePresent, false, "no rows is not a measurement")
+  assert.equal(recovering.baselineCoverage.priorDay, true)
+  assert.equal(absent.baselineCoverage.priorDay, false)
+})
+
+test("a real zero today against a real baseline is still a flagged -100%", () => {
+  // The inverse guard: the no-data rule must not be over-applied and swallow a
+  // genuine collapse.
+  const row = buildOverviewRow({
+    property,
+    date: "2026-12-06",
+    today: day("2026-12-06", 0),
+    priorDay: day("2026-12-05", 100),
+    trailingDocs: [day("2026-11-20", 100)],
+  })
+  const { pct, flagged, baselinePresent } = row.metrics.sessions.priorDay
+  assert.equal(pct, -1)
+  assert.equal(flagged, true)
+  assert.equal(baselinePresent, true)
+})

@@ -1,0 +1,5 @@
+# `COPY . .` would otherwise drop the host's node_modules over the one `npm ci`
+# just installed from the lockfile, which defeats the point of using it.
+node_modules
+dist
+.env

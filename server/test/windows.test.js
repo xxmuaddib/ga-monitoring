@@ -7,7 +7,7 @@ process.env.COLLECTOR_TIMEZONE = "Asia/Yerevan"
 process.env.BACKFILL_DAYS = "90"
 process.env.REFETCH_DAYS = "3"
 
-const { backfillWindow, dailyWindow, lastFullDay } = await import("../src/sync.js")
+const { backfillWindow, dailyWindow, lastFullDay, storeOperation } = await import("../src/sync.js")
 const { dateRange } = await import("../src/lib/dates.js")
 
 test("lastFullDay is yesterday in the collector's timezone, not the host's", () => {
@@ -33,4 +33,27 @@ test("the backfill window is BACKFILL_DAYS long, inclusive of both ends", () => 
   const window = backfillWindow(new Date("2026-12-07T05:00:00Z"))
   assert.deepEqual(window, { from: "2026-09-08", to: "2026-12-06" })
   assert.equal(dateRange(window.from, window.to).length, 90)
+})
+
+test("a no-data pull is written only where nothing is stored yet", () => {
+  // GA4's event-data retention defaults to two months while BACKFILL_DAYS is
+  // 90, so re-running the backfill window legitimately returns no rows for the
+  // oldest ~30 days. A plain $set would downgrade hasData:true → false and
+  // erase the history this app exists to accumulate.
+  const absent = storeOperation("skyam", {
+    date: "2026-09-10",
+    hasData: false,
+    sessions: null,
+  })
+  assert.deepEqual(absent.updateOne.filter, { propertyKey: "skyam", date: "2026-09-10" })
+  assert.ok(absent.updateOne.upsert)
+  assert.ok(absent.updateOne.update.$setOnInsert, "no-data must never overwrite")
+  assert.equal(absent.updateOne.update.$set, undefined)
+})
+
+test("a pull with data always overwrites, so a re-sync corrects a stored date", () => {
+  const present = storeOperation("skyam", { date: "2026-12-06", hasData: true, sessions: 7 })
+  assert.deepEqual(present.updateOne.filter, { propertyKey: "skyam", date: "2026-12-06" })
+  assert.equal(present.updateOne.update.$set.sessions, 7)
+  assert.equal(present.updateOne.update.$setOnInsert, undefined)
 })

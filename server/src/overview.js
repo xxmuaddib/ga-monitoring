@@ -58,7 +58,11 @@ export async function overviewForDate(date) {
       today: get(property.key, date),
       priorDay: get(property.key, dates.priorDay),
       sameWeekdayPriorWeek: get(property.key, dates.sameWeekdayPriorWeek),
-      trailingDocs: window.map(d => get(property.key, d)).filter(Boolean),
+      // Missing dates stay in the array as nulls rather than being filtered
+      // out: trailingAverage counts only the days with data anyway, and
+      // keeping the holes makes its `daysInWindow` the real 28-day window
+      // instead of however many documents happened to exist.
+      trailingDocs: window.map(d => get(property.key, d)),
     }),
     lastSync: lastRuns.get(property.key),
   }))

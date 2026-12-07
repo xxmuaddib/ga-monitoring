@@ -28,8 +28,17 @@ comes first.
 docker compose up -d --build     # the user runs this, not an agent
 docker compose logs -f collector
 docker compose exec mongo mongosh ga_monitoring
-docker compose exec api npm test
+cd server && npm test
 ```
+
+`.env` must exist before any of those, `docker compose ps` included — the key
+mount is `${GA_SERVICE_ACCOUNT_HOST_PATH:?...}` on purpose, because a silently
+empty mount looks like a GA auth bug. Two compose details are load-bearing and
+should not be "cleaned up": there is **no top-level `name:`** (it needs Compose
+v2.3.3+ and this machine has v2.1.1, which rejects the whole file), and
+`COLLECTOR_CRON` is **quoted** in `.env` (Compose's parser cannot read an
+unquoted value containing `*`). Tests do not ship in the image
+(`server/Dockerfile` copies `src` only), so they run on the checkout.
 
 ## The credential — never commit it
 
@@ -68,6 +77,25 @@ So:
   point at zero (`web/src/components/SeriesChart.jsx`).
 - A genuine `0` that GA4 reports for a day it *does* have data for is a real
   −100% and is shown as one. The distinction is the whole point.
+- The rule has a mirror image, and breaking it is just as bad: a **baseline**
+  that was a measured `0` is not missing data. Both give `pct: null` — there is
+  no percentage from zero — so every comparison carries `baselinePresent`
+  (`server/src/lib/baselines.js:73`) and the UI says *from 0* rather than *no
+  data* (`web/src/api.js:64`). Without it a site recovering 0 → 50 sessions
+  reads as "no data" and is never flagged.
+- A no-data pull **never overwrites a day that already has figures**
+  (`server/src/sync.js:50` writes `$setOnInsert` for `hasData: false`). GA4's
+  default event-data retention is two months while `BACKFILL_DAYS` is 90, so
+  re-running the backfill window legitimately returns no rows for the oldest
+  ~30 days; a plain `$set` would erase the history this app exists to keep.
+- A GA4 response at the row budget is a **failure**, not a short answer
+  (`server/src/ga/client.js:44`). The breakdowns order by date ascending, so a
+  truncated response loses its most recent dates, which would then store
+  `hasData: true` with empty breakdowns — a silent lie in the wrong direction.
+  "Absent means no data" is only true while the response is complete.
+- A `syncRuns` document left at `status: "running"` by a restart mid-pull is
+  neither a success nor a failure, and the UI says so rather than defaulting to
+  a tick (`web/src/components/SyncStatus.jsx:18`).
 
 The reference script this came from
 (`sky-am-website/tools/analytics-report/report.js`) stated this rule in its

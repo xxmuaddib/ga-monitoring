@@ -7,11 +7,15 @@ import express from "express"
 
 import { collections } from "./db.js"
 import { config } from "./config.js"
-import { isDateString } from "./lib/dates.js"
+import { dateRange, isDateString } from "./lib/dates.js"
 import { MOVEMENT_THRESHOLD } from "./lib/baselines.js"
 import { overviewForDate } from "./overview.js"
 import { lastFullDay, syncAll } from "./sync.js"
 import { listEnabledProperties } from "./seed.js"
+
+// A generous ceiling on a manual sync range: well past the 90-day backfill,
+// far short of an accidental decade.
+const MAX_SYNC_DAYS = 400
 
 function badRequest(res, message) {
   return res.status(400).json({ error: message })
@@ -156,6 +160,15 @@ export function createApp() {
         return badRequest(res, "`to` must be a YYYY-MM-DD date")
       }
       if (from && to && from > to) return badRequest(res, "`from` must not be after `to`")
+      // Not a security control — the app is loopback-only and unauthenticated
+      // by design. It stops a typo like {from:'2015-01-01'} from spending the
+      // GA4 quota on eleven years of requests.
+      if (from && to && dateRange(from, to).length > MAX_SYNC_DAYS) {
+        return badRequest(
+          res,
+          `range is longer than ${MAX_SYNC_DAYS} days; sync it in shorter windows`,
+        )
+      }
       if (Boolean(from) !== Boolean(to)) {
         return badRequest(res, "`from` and `to` must be given together, or neither")
       }

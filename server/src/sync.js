@@ -31,22 +31,58 @@ export function backfillWindow(now = new Date()) {
   return { from: addDays(to, -(config.backfillDays - 1)), to }
 }
 
+// A no-data document must never overwrite a day we already have real figures
+// for. GA4's default event-data retention is two months while BACKFILL_DAYS is
+// 90, so re-running the backfill window legitimately returns no rows for the
+// oldest ~30 days — and a plain $set would erase exactly the history this app
+// exists to accumulate. So a `hasData: true` pull always wins, and a
+// `hasData: false` pull is only written where nothing is stored yet.
+// `$setOnInsert` rather than a `hasData: {$ne: true}` filter: the filter has to
+// stay exactly the unique key, or an upsert that matches nothing would try to
+// insert a second document for a date that already has one and die on the
+// index instead of quietly doing nothing.
+export function storeOperation(propertyKey, doc) {
+  return {
+    updateOne: {
+      filter: { propertyKey, date: doc.date },
+      update: doc.hasData
+        ? { $set: { ...doc, propertyKey } }
+        : { $setOnInsert: { ...doc, propertyKey } },
+      upsert: true,
+    },
+  }
+}
+
 async function storeDocuments(propertyKey, documents) {
   const { dailyMetrics } = collections()
   if (documents.length === 0) return { upserted: 0, modified: 0 }
 
-  const operations = documents.map(doc => ({
-    updateOne: {
-      filter: { propertyKey, date: doc.date },
-      update: { $set: { ...doc, propertyKey } },
-      upsert: true,
-    },
-  }))
-  const result = await dailyMetrics.bulkWrite(operations, { ordered: false })
+  const operations = documents.map(doc => storeOperation(propertyKey, doc))
+  const result = await bulkWriteWithRetry(dailyMetrics, operations)
   return {
     upserted: result.upsertedCount ?? 0,
     modified: result.modifiedCount ?? 0,
   }
+}
+
+// Mongo's upsert is not atomic against a concurrent insert on a unique index,
+// and the collision is plausible here: the boot backfill can still be running
+// when someone clicks "Sync last 3 days" in the dashboard. Retrying the whole
+// batch once turns that into the no-op upsert it should have been — without
+// it, the run is stored as *failed* carrying a Mongo message, which would also
+// muddy the "syncRuns errors are GA's own text" guarantee.
+async function bulkWriteWithRetry(dailyMetrics, operations) {
+  try {
+    return await dailyMetrics.bulkWrite(operations, { ordered: false })
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err
+    return await dailyMetrics.bulkWrite(operations, { ordered: false })
+  }
+}
+
+function isDuplicateKeyError(err) {
+  if (err?.code === 11000) return true
+  return Boolean(err?.writeErrors?.length) && err.writeErrors.every(e => (e.code ?? e.err?.code) === 11000)
 }
 
 /**
