@@ -4,10 +4,12 @@ dist/
 .env.local
 .DS_Store
 
-# Service-account keys never enter the repo. The real one lives at
-# ~/.config/sky-analytics/ga-service-account.json and is bind-mounted into
-# the collector container read-only.
+# Service-account keys never enter the repo. They live under
+# ~/.config/sky-analytics/ and are bind-mounted into api and collector
+# read-only. The last pattern is broad on purpose: the per-account keys are
+# named ga-service-account-<account>.json, which `*-service-account.json`
+# matches only when the account suffix is absent.
 *.json.key
 ga-service-account.json
-*-service-account.json
+*service-account*.json
 secrets/
