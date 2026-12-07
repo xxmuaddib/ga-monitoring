@@ -35,9 +35,11 @@ cd server && npm test
 mount is `${GA_SERVICE_ACCOUNT_HOST_PATH:?...}` on purpose, because a silently
 empty mount looks like a GA auth bug. Two compose details are load-bearing and
 should not be "cleaned up": there is **no top-level `name:`** (it needs Compose
-v2.3.3+ and this machine has v2.1.1, which rejects the whole file), and
-`COLLECTOR_CRON` is **quoted** in `.env` (Compose's parser cannot read an
-unquoted value containing `*`). Tests do not ship in the image
+v2.3.3+ and this machine has v2.1.1, which rejects the whole file — the project
+name comes from `COMPOSE_PROJECT_NAME` in `.env` instead, which is what keeps
+the volume `ga-monitoring_mongo-data` in a clone whose directory is named
+something else), and `COLLECTOR_CRON` is **quoted** in `.env` (Compose's parser
+cannot read an unquoted value containing `*`). Tests do not ship in the image
 (`server/Dockerfile` copies `src` only), so they run on the checkout.
 
 ## The credential — never commit it
