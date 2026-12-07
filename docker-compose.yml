@@ -8,9 +8,10 @@
 #
 # No top-level `name:`: it only arrived in Compose v2.3.3 and this machine runs
 # v2.1.1, which rejects the whole file with "Additional property name is not
-# allowed" before building anything. The directory is already `ga-monitoring`,
-# so the project name and the `ga-monitoring_mongo-data` volume are unchanged
-# without it.
+# allowed" before building anything. `COMPOSE_PROJECT_NAME=ga-monitoring`
+# in `.env` does the same job on this version, and pins the project name — and
+# so the `ga-monitoring_mongo-data` volume — instead of letting it fall back to
+# whatever the checkout's directory happens to be called.
 
 services:
   mongo:
