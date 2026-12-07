@@ -70,10 +70,14 @@ Three things follow, and all three are deliberate:
   dropping a missing key file in and re-syncing works without a restart.
 - Both mounts use the required `:?` form for the same reason the first one
   always did: a silently empty mount looks like a GA auth bug. So `.env` must
-  carry `GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH` pointing at a file that
-  exists before **any** compose command, `ps` included. An empty placeholder
+  carry `GA_SERVICE_ACCOUNT_SECONDARY_HOST_PATH`, pointing at a file that
+  exists, before **any** compose command, `ps` included. An empty placeholder
   satisfies compose and the resulting auth failure then lands in `syncRuns`,
-  where it is visible — which is the right place for it.
+  where it is visible — which is the right place for it. Both host paths are
+  **absolute**, as `.env.example` has them: tilde expansion on a substituted
+  bind-mount source is Compose-version dependent, and a `~` that does not
+  expand becomes a directory of that name, mounted empty — the exact silent
+  failure the `:?` form exists to prevent.
 
 An unknown `credentialKey` and a row with no `ga4PropertyId` are both stored
 per-property failures naming the property (`server/src/ga/client.js:26,116`),
